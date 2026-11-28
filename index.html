@@ -56,85 +56,85 @@ button[disabled]{background:#c98aa8;box-shadow:0 5px 0 #a8668a;cursor:default}
   </div>
 </div>
 <p class="note" id="note"></p>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script>
-// ===== PASTE YOUR FIREBASE KEYS HERE =====
-var firebaseConfig={
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth, signInAnonymously} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore, doc, getDoc, setDoc, collection, onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig={
   apiKey:"AIzaSyC7t_xecHHBPGR-LR-M1ZgaoYm7EMLNnUw",
   authDomain:"vote-sadie-liv.firebaseapp.com",
   projectId:"vote-sadie-liv",
   appId:"1:61837784934:web:7347a985bd3043948d3aa7"
 };
-// =========================================
-(function(){
-  var BASE={a:3,b:78};
-  var counts={a:0,b:0}, mine=null, db=null, myId=null, local=true;
-  var el=function(i){return document.getElementById(i)};
-  var MSG='You already voted 💗 You can’t vote again.';
-  function render(){
-    var sa=counts.a+BASE.a, sb=counts.b+BASE.b, t=sa+sb, sc={a:sa,b:sb};
-    ['a','b'].forEach(function(k){
-      var s=el('s'+k), n=String(sc[k]);
-      if(s.textContent!==n){s.textContent=n;s.classList.add('pop');setTimeout(function(){s.classList.remove('pop')},250)}
-      el('p'+k).textContent=t?Math.round(sc[k]*100/t)+'%':'';
-      var b=el('b'+k);
-      b.classList.toggle('done',!!mine);
-      b.setAttribute('aria-disabled',mine?'true':'false');
-      b.textContent=(mine===k)?'Your vote 💗':'Vote 💖';
-    });
-    var n=el('note');
-    n.className='note'+(mine?' warn':'');
-    n.textContent=mine?MSG:(local?'Scores only count on this device right now.':'');
-  }
-  function showErr(e){
-    var n=el('note');
-    n.className='note warn';
-    n.textContent='Setup problem: '+((e&&(e.code||e.message))||e);
-  }
-  function flash(){
-    var n=el('note');
-    n.className='note warn';
-    n.textContent=MSG;
-    void n.offsetWidth;
-    n.classList.add('shake');
-  }
-  function vote(k){
-    if(mine){flash();return}
-    if(db&&myId){
-      mine=k; render();
-      var ref=db.doc('ballots/'+myId);
-      ref.get().then(function(s){
-        if(s.exists){mine=(s.data()||{}).choice||k;render();flash();return}
-        return ref.set({choice:k,at:Date.now()});
-      }).catch(function(e){mine=null;render();showErr(e)});
-    } else {
-      counts[k]++; mine=k; render();
-    }
-  }
-  el('ba').addEventListener('click',function(){vote('a')});
-  el('bb').addEventListener('click',function(){vote('b')});
-  render();
-  async function connect(){
+const DB_ID="default1";
+
+const BASE={a:3,b:78};
+let counts={a:0,b:0}, mine=null, fs=null, myId=null, local=true, pending=true;
+const el=i=>document.getElementById(i);
+const MSG='You already voted 💗 You can’t vote again.';
+
+function render(){
+  const sc={a:counts.a+BASE.a,b:counts.b+BASE.b}, t=sc.a+sc.b;
+  ['a','b'].forEach(k=>{
+    const s=el('s'+k), n=String(sc[k]);
+    if(s.textContent!==n){s.textContent=n;s.classList.add('pop');setTimeout(()=>s.classList.remove('pop'),250)}
+    el('p'+k).textContent=t?Math.round(sc[k]*100/t)+'%':'';
+    const b=el('b'+k);
+    b.classList.toggle('done',!!mine);
+    b.setAttribute('aria-disabled',mine?'true':'false');
+    b.textContent=(mine===k)?'Your vote 💗':'Vote 💖';
+  });
+  const n=el('note');
+  n.className='note'+(mine?' warn':'');
+  n.textContent=mine?MSG:(local&&!pending?'Scores only count on this device right now.':'');
+}
+function showErr(e){
+  const n=el('note');
+  n.className='note warn';
+  n.textContent='Setup problem: '+((e&&(e.code||e.message))||e);
+}
+function flash(){
+  const n=el('note');
+  n.className='note warn';
+  n.textContent=MSG;
+  void n.offsetWidth;
+  n.classList.add('shake');
+}
+async function vote(k){
+  if(mine){flash();return}
+  if(pending){const n=el('note');n.className='note warn';n.textContent='Connecting… try again in a second.';return}
+  if(fs&&myId){
+    mine=k; render();
     try{
-      if(String(firebaseConfig.apiKey).indexOf('PASTE')===0) return;
-      firebase.initializeApp(firebaseConfig);
-      var cred=await firebase.auth().signInAnonymously();
-      myId=cred.user.uid;
-      var fs=firebase.firestore();
-      db=fs;
-      fs.collection('ballots').onSnapshot(function(snap){
-        var c={a:0,b:0}, m=null;
-        snap.docs.forEach(function(x){
-          var v=x.data()&&x.data().choice;
-          if(v==='a'||v==='b'){c[v]++; if(x.id===myId) m=v}
-        });
-        counts=c; mine=m; local=false; render();
-      },showErr);
-    }catch(e){showErr(e)}
+      const ref=doc(fs,'ballots',myId);
+      const s=await getDoc(ref);
+      if(s.exists()){mine=(s.data()||{}).choice||k;render();flash();return}
+      await setDoc(ref,{choice:k,at:Date.now()});
+    }catch(e){mine=null;render();showErr(e)}
+  } else {
+    counts[k]++; mine=k; render();
   }
-  connect();
+}
+el('ba').addEventListener('click',()=>vote('a'));
+el('bb').addEventListener('click',()=>vote('b'));
+render();
+
+(async function connect(){
+  try{
+    const app=initializeApp(firebaseConfig);
+    const cred=await signInAnonymously(getAuth(app));
+    myId=cred.user.uid;
+    fs=getFirestore(app,DB_ID);
+    onSnapshot(collection(fs,'ballots'),snap=>{
+      const c={a:0,b:0}; let m=null;
+      snap.docs.forEach(x=>{
+        const v=x.data()&&x.data().choice;
+        if(v==='a'||v==='b'){c[v]++; if(x.id===myId) m=v}
+      });
+      counts=c; mine=m; local=false; pending=false; render();
+    },e=>{pending=false;showErr(e)});
+  }catch(e){pending=false;showErr(e)}
 })();
 </script>
 </body>
