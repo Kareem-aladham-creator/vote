@@ -72,7 +72,6 @@ const DB_ID="default1";
 const BASE={a:3,b:78};
 let counts={a:0,b:0}, mine=null, fs=null, myId=null, local=true, pending=true;
 const el=i=>document.getElementById(i);
-const MSG='You already voted 💗 You can’t vote again.';
 
 function render(){
   const sc={a:counts.a+BASE.a,b:counts.b+BASE.b}, t=sc.a+sc.b;
@@ -86,21 +85,15 @@ function render(){
     b.textContent=(mine===k)?'Your vote 💗':'Vote 💖';
   });
   const n=el('note');
-  n.className='note'+(mine?' warn':'');
-  n.textContent=mine?MSG:(local&&!pending?'Scores only count on this device right now.':'');
+  n.className='note';
+  n.textContent=(!mine&&local&&!pending)?'Scores only count on this device right now.':'';
 }
 function showErr(e){
   const n=el('note');
   n.className='note warn';
   n.textContent='Setup problem: '+((e&&(e.code||e.message))||e);
 }
-function flash(){
-  const n=el('note');
-  n.className='note warn';
-  n.textContent=MSG;
-  void n.offsetWidth;
-  n.classList.add('shake');
-}
+function flash(){}
 async function vote(k){
   if(mine){flash();return}
   if(pending){const n=el('note');n.className='note warn';n.textContent='Connecting… try again in a second.';return}
